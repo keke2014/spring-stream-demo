@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>流式API测试页面</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background-color: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .section {
+            margin-bottom: 30px;
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            margin: 5px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        button:disabled {
+            background-color: #6c757d;
+            cursor: not-allowed;
+        }
+        .log {
+            border: 1px solid #ccc;
+            padding: 10px;
+            height: 200px;
+            overflow-y: auto;
+            background-color: #f8f9fa;
+            font-family: monospace;
+            font-size: 12px;
+        }
+        .event {
+            margin: 5px 0;
+            padding: 5px;
+            border-left: 3px solid #007bff;
+            background-color: #e7f3ff;
+        }
+        .event.error {
+            border-left-color: #dc3545;
+            background-color: #ffe6e6;
+        }
+        .controls {
+            margin-bottom: 10px;
+        }
+        input, select {
+            margin: 5px;
+            padding: 5px;
+            border: 1px solid #ddd;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Spring Boot 流式API测试</h1>
+        
+        <!-- Server-Sent Events 测试 -->
+        <div class="section">
+            <h2>Server-Sent Events (SSE) 测试</h2>
+            <div class="controls">
+                <label>间隔 (秒): <input type="number" id="sseInterval" value="1" min="1" max="10"></label>
+                <button id="startSSE">开始SSE流</button>
+                <button id="stopSSE" disabled>停止SSE流</button>
+                <button id="clearSSE">清空日志</button>
+            </div>
+            <div id="sseLog" class="log"></div>
+        </div>
+
+        <!-- 类型过滤测试 -->
+        <div class="section">
+            <h2>按类型过滤的SSE流</h2>
+            <div class="controls">
+                <label>类型: 
+                    <select id="eventType">
+                        <option value="INFO">INFO</option>
+                        <option value="WARNING">WARNING</option>
+                        <option value="ERROR">ERROR</option>
+                        <option value="SUCCESS">SUCCESS</option>
+                    </select>
+                </label>
+                <label>间隔 (秒): <input type="number" id="typeInterval" value="1" min="1" max="10"></label>
+                <button id="startTypeSSE">开始类型过滤流</button>
+                <button id="stopTypeSSE" disabled>停止类型过滤流</button>
+                <button id="clearTypeSSE">清空日志</button>
+            </div>
+            <div id="typeLog" class="log"></div>
+        </div>
+
+        <!-- JSON流测试 -->
+        <div class="section">
+            <h2>JSON流测试 (有限数量)</h2>
+            <div class="controls">
+                <label>数量: <input type="number" id="jsonLimit" value="5" min="1" max="20"></label>
+                <label>间隔 (秒): <input type="number" id="jsonInterval" value="1" min="1" max="10"></label>
+                <button id="startJSON">开始JSON流</button>
+                <button id="clearJSON">清空日志</button>
+            </div>
+            <div id="jsonLog" class="log"></div>
+        </div>
+
+        <!-- 批量数据测试 -->
+        <div class="section">
+            <h2>批量数据测试</h2>
+            <div class="controls">
+                <label>批量大小: <input type="number" id="batchSize" value="5" min="1" max="20"></label>
+                <button id="getBatch">获取批量数据</button>
+                <button id="clearBatch">清空日志</button>
+            </div>
+            <div id="batchLog" class="log"></div>
+        </div>
+
+        <!-- 单个事件测试 -->
+        <div class="section">
+            <h2>单个事件测试</h2>
+            <div class="controls">
+                <button id="getSingle">获取单个事件</button>
+                <button id="clearSingle">清空日志</button>
+            </div>
+            <div id="singleLog" class="log"></div>
+        </div>
+    </div>
+
+    <script>
+        let sseEventSource = null;
+        let typeEventSource = null;
+
+        // SSE流测试
+        document.getElementById('startSSE').addEventListener('click', function() {
+            const interval = document.getElementById('sseInterval').value;
+            const url = `/api/streaming/events?interval=${interval}`;
+            
+            sseEventSource = new EventSource(url);
+            
+            sseEventSource.onmessage = function(event) {
+                const data = JSON.parse(event.data);
+                addToLog('sseLog', `[${data.timestamp}] ${data.type}: ${data.message} (ID: ${data.id})`);
+            };
+
+            sseEventSource.onerror = function(event) {
+                addToLog('sseLog', '连接错误或已断开', 'error');
+            };
+
+            document.getElementById('startSSE').disabled = true;
+            document.getElementById('stopSSE').disabled = false;
+        });
+
+        document.getElementById('stopSSE').addEventListener('click', function() {
+            if (sseEventSource) {
+                sseEventSource.close();
+                sseEventSource = null;
+            }
+            document.getElementById('startSSE').disabled = false;
+            document.getElementById('stopSSE').disabled = true;
+        });
+
+        // 类型过滤SSE流测试
+        document.getElementById('startTypeSSE').addEventListener('click', function() {
+            const type = document.getElementById('eventType').value;
+            const interval = document.getElementById('typeInterval').value;
+            const url = `/api/streaming/events/type/${type}?interval=${interval}`;
+            
+            typeEventSource = new EventSource(url);
+            
+            typeEventSource.onmessage = function(event) {
+                const data = JSON.parse(event.data);
+                addToLog('typeLog', `[${data.timestamp}] ${data.type}: ${data.message} (ID: ${data.id})`);
+            };
+
+            typeEventSource.onerror = function(event) {
+                addToLog('typeLog', '连接错误或已断开', 'error');
+            };
+
+            document.getElementById('startTypeSSE').disabled = true;
+            document.getElementById('stopTypeSSE').disabled = false;
+        });
+
+        document.getElementById('stopTypeSSE').addEventListener('click', function() {
+            if (typeEventSource) {
+                typeEventSource.close();
+                typeEventSource = null;
+            }
+            document.getElementById('startTypeSSE').disabled = false;
+            document.getElementById('stopTypeSSE').disabled = true;
+        });
+
+        // JSON流测试
+        document.getElementById('startJSON').addEventListener('click', function() {
+            const limit = document.getElementById('jsonLimit').value;
+            const interval = document.getElementById('jsonInterval').value;
+            const url = `/api/streaming/json-stream?limit=${limit}&interval=${interval}`;
+            
+            fetch(url)
+                .then(response => response.body)
+                .then(body => {
+                    const reader = body.getReader();
+                    const decoder = new TextDecoder();
+                    
+                    function readStream() {
+                        reader.read().then(({ done, value }) => {
+                            if (done) {
+                                addToLog('jsonLog', '流结束');
+                                return;
+                            }
+                            
+                            const text = decoder.decode(value);
+                            const lines = text.split('\n').filter(line => line.trim());
+                            
+                            lines.forEach(line => {
+                                try {
+                                    const data = JSON.parse(line);
+                                    addToLog('jsonLog', `[${data.timestamp}] ${data.type}: ${data.message} (ID: ${data.id})`);
+                                } catch (e) {
+                                    // 忽略解析错误
+                                }
+                            });
+                            
+                            readStream();
+                        });
+                    }
+                    
+                    readStream();
+                })
+                .catch(error => {
+                    addToLog('jsonLog', `错误: ${error.message}`, 'error');
+                });
+        });
+
+        // 批量数据测试
+        document.getElementById('getBatch').addEventListener('click', function() {
+            const size = document.getElementById('batchSize').value;
+            const url = `/api/streaming/batch?size=${size}`;
+            
+            fetch(url)
+                .then(response => response.body)
+                .then(body => {
+                    const reader = body.getReader();
+                    const decoder = new TextDecoder();
+                    
+                    function readStream() {
+                        reader.read().then(({ done, value }) => {
+                            if (done) {
+                                addToLog('batchLog', '批量数据接收完成');
+                                return;
+                            }
+                            
+                            const text = decoder.decode(value);
+                            const lines = text.split('\n').filter(line => line.trim());
+                            
+                            lines.forEach(line => {
+                                try {
+                                    const data = JSON.parse(line);
+                                    addToLog('batchLog', `[${data.timestamp}] ${data.type}: ${data.message} (ID: ${data.id})`);
+                                } catch (e) {
+                                    // 忽略解析错误
+                                }
+                            });
+                            
+                            readStream();
+                        });
+                    }
+                    
+                    readStream();
+                })
+                .catch(error => {
+                    addToLog('batchLog', `错误: ${error.message}`, 'error');
+                });
+        });
+
+        // 单个事件测试
+        document.getElementById('getSingle').addEventListener('click', function() {
+            fetch('/api/streaming/single')
+                .then(response => response.json())
+                .then(data => {
+                    addToLog('singleLog', `[${data.timestamp}] ${data.type}: ${data.message} (ID: ${data.id})`);
+                })
+                .catch(error => {
+                    addToLog('singleLog', `错误: ${error.message}`, 'error');
+                });
+        });
+
+        // 清空日志的事件监听器
+        document.getElementById('clearSSE').addEventListener('click', () => clearLog('sseLog'));
+        document.getElementById('clearTypeSSE').addEventListener('click', () => clearLog('typeLog'));
+        document.getElementById('clearJSON').addEventListener('click', () => clearLog('jsonLog'));
+        document.getElementById('clearBatch').addEventListener('click', () => clearLog('batchLog'));
+        document.getElementById('clearSingle').addEventListener('click', () => clearLog('singleLog'));
+
+        // 辅助函数
+        function addToLog(logId, message, type = 'info') {
+            const log = document.getElementById(logId);
+            const div = document.createElement('div');
+            div.className = `event ${type}`;
+            div.textContent = `${new Date().toLocaleTimeString()} - ${message}`;
+            log.appendChild(div);
+            log.scrollTop = log.scrollHeight;
+        }
+
+        function clearLog(logId) {
+            document.getElementById(logId).innerHTML = '';
+        }
+
+        // 页面卸载时关闭所有连接
+        window.addEventListener('beforeunload', function() {
+            if (sseEventSource) sseEventSource.close();
+            if (typeEventSource) typeEventSource.close();
+        });
+    </script>
+</body>
+</html>

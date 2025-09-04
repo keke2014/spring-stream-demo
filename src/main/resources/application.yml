@@ -1,0 +1,35 @@
+# Spring Boot 应用配置
+spring:
+  application:
+    name: streaming-api
+  
+  # Web服务器配置
+  server:
+    port: 8080
+    servlet:
+      context-path: /
+  
+  # JSON序列化配置
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+    serialization:
+      write-dates-as-timestamps: false
+
+# 管理端点配置
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+# 日志配置
+logging:
+  level:
+    com.example.streaming: DEBUG
+    reactor: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
